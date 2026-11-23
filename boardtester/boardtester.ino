@@ -306,43 +306,47 @@ void loop()
         DBPrintln("");
 
     }
-    if(bPortOn) {
-        DBPrintln("Switching port Off\n");
-        bPortOn = false;
-        podPowerController->setPortState(USB_C, false);
-        podPowerController->setPortState(DC1, false);
-        podPowerController->setPortState(DC2, false);
-        podPowerController->setPwmPortState(PWM1PwmChannel, 0);
-        podPowerController->setPwmPortState(PWM2PwmChannel, 0);
-        if(IoExpanders->isIoExpander1Present()) {
-            DBPrintln("swithing side 1  LED off");
-            IoExpanders->setLedSide1(false);
+    if(nbLoop == 10) {
+        nbLoop = 0;
+        if(bPortOn) {
+            DBPrintln("Switching port Off\n");
+            bPortOn = false;
+            podPowerController->setPortState(USB_C, false);
+            podPowerController->setPortState(DC1, false);
+            podPowerController->setPortState(DC2, false);
+            podPowerController->setPwmPortState(PWM1PwmChannel, 0);
+            podPowerController->setPwmPortState(PWM2PwmChannel, 0);
+            if(IoExpanders->isIoExpander1Present()) {
+                DBPrintln("swithing side 1  LED off");
+                IoExpanders->setLedSide1(false);
+            }
+            if(IoExpanders->isIoExpander2Present()) {
+                DBPrintln("swithing side 2  LED off");
+                IoExpanders->setLedSide2(false);
+            }
         }
-        if(IoExpanders->isIoExpander2Present()) {
-            DBPrintln("swithing side 2  LED off");
-            IoExpanders->setLedSide2(false);
+        else {
+
+            DBPrintln("Switching port On\n");
+            bPortOn = true;
+            podPowerController->setPortState(USB_C, true);
+            podPowerController->setPortState(DC1, true);
+            podPowerController->setPortState(DC2, true);
+            podPowerController->setPwmPortState(PWM1PwmChannel, 50);
+            podPowerController->setPwmPortState(PWM2PwmChannel, 50);
+            if(IoExpanders->isIoExpander1Present()) {
+                DBPrintln("swithing side 1  LED on");
+                IoExpanders->setLedSide1(true);
+            }
+            if(IoExpanders->isIoExpander2Present()) {
+                DBPrintln("swithing side 2  LED on");
+                IoExpanders->setLedSide2(true);
+            }
         }
     }
-    else {
-
-        //DBPrintln("Switching port On\n");
-        //bPortOn = true;
-        podPowerController->setPortState(USB_C, true);
-        podPowerController->setPortState(DC1, true);
-        podPowerController->setPortState(DC2, true);
-        podPowerController->setPwmPortState(PWM1PwmChannel, 50);
-        podPowerController->setPwmPortState(PWM2PwmChannel, 50);
-        if(IoExpanders->isIoExpander1Present()) {
-            DBPrintln("swithing side 1  LED on");
-            IoExpanders->setLedSide1(true);
-        }
-        if(IoExpanders->isIoExpander2Present()) {
-            DBPrintln("swithing side 2  LED on");
-            IoExpanders->setLedSide2(true);
-        }
-    }
-
-    nbLoop++;
+    else
+        nbLoop++;
+    
     vTaskDelay(xDelay);
     taskYIELD();
 }
