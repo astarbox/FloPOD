@@ -39,8 +39,6 @@
 #endif // DEBUG
 
 
-#ifdef USE_ETHERNET
-#pragma message "Ethernet enabled"
 #include <ETH.h>
 // network interfaces
 #define PodEthernet ETH
@@ -60,7 +58,6 @@
 #define ETH_SPI_MOSI        MOSI
 
 byte MAC_Address[6];
-#endif // USE_ETHERNET
 
 #define OTA_PORT	8080
 

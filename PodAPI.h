@@ -4,7 +4,6 @@
 //
 #ifndef __POD_API__
 #define __POD_API__
-#pragma message "API Rest server enabled"
 #include <esp_wifi.h>
 #include <vector>
 #include <functional>

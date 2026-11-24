@@ -6,7 +6,6 @@
 //
 
 
-#pragma message "Alpaca server enabled"
 #include <vector>
 #include <functional>
 #include <ArduinoJson.h>
