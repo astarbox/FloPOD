@@ -7,7 +7,7 @@
 
 #include "SimpleKalmanFilter.h"
 
-SimpleKalmanFilter::SimpleKalmanFilter(double mea_e, double est_e, double q)
+SimpleKalmanFilter::SimpleKalmanFilter(float mea_e, float est_e, float q)
 {
 	_current_estimate = 0;
 	_last_estimate = 0;
@@ -18,7 +18,7 @@ SimpleKalmanFilter::SimpleKalmanFilter(double mea_e, double est_e, double q)
 	_q = q;
 }
 
-double SimpleKalmanFilter::updateEstimate(double mea)
+float SimpleKalmanFilter::updateEstimate(float mea)
 {
 	_kalman_gain = _err_estimate/(_err_estimate + _err_measure);
 	_current_estimate = _last_estimate + _kalman_gain * (mea - _last_estimate);
@@ -28,25 +28,25 @@ double SimpleKalmanFilter::updateEstimate(double mea)
 	return _current_estimate;
 }
 
-void SimpleKalmanFilter::setMeasurementError(double mea_e)
+void SimpleKalmanFilter::setMeasurementError(float mea_e)
 {
 	_err_measure=mea_e;
 }
 
-void SimpleKalmanFilter::setEstimateError(double est_e)
+void SimpleKalmanFilter::setEstimateError(float est_e)
 {
 	_err_estimate=est_e;
 }
 
-void SimpleKalmanFilter::setProcessNoise(double q)
+void SimpleKalmanFilter::setProcessNoise(float q)
 {
 	_q=q;
 }
 
-double SimpleKalmanFilter::getKalmanGain() {
+float SimpleKalmanFilter::getKalmanGain() {
 	return _kalman_gain;
 }
 
-double SimpleKalmanFilter::getEstimateError() {
+float SimpleKalmanFilter::getEstimateError() {
 	return _err_estimate;
 }

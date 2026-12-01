@@ -13,21 +13,21 @@ class SimpleKalmanFilter
 {
 
 public:
-  SimpleKalmanFilter(double mea_e, double est_e, double q);
-  double updateEstimate(double mea);
-  void setMeasurementError(double mea_e);
-  void setEstimateError(double est_e);
-  void setProcessNoise(double q);
-  double getKalmanGain();
-  double getEstimateError();
+  SimpleKalmanFilter(float mea_e, float est_e, float q);
+  float updateEstimate(float mea);
+  void setMeasurementError(float mea_e);
+  void setEstimateError(float est_e);
+  void setProcessNoise(float q);
+  float getKalmanGain();
+  float getEstimateError();
 
 private:
-  double _err_measure;
-  double _err_estimate;
-  double _q;
-  double _current_estimate;
-  double _last_estimate ;
-  double _kalman_gain;
+  float _err_measure;
+  float _err_estimate;
+  float _q;
+  float _current_estimate;
+  float _last_estimate ;
+  float _kalman_gain;
 
 };
 
