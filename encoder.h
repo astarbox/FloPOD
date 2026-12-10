@@ -1,0 +1,102 @@
+//
+// Pulsar Imaging Pod
+// magnetic encoder control
+// Copyright © 2026 AStarBox. All rights reserved.
+//
+
+#ifndef __MAG_ENC__
+#define __MAG_ENC__
+#include <math.h>
+#include "config.h"
+
+#ifdef AMS_ENC
+#include "ams_as5048b.h"
+#else
+#include <7Semi_MLX90393.h>
+#endif
+
+#include "SimpleKalmanFilter.h"
+
+class magEncoder {
+
+public:
+    magEncoder(uint8_t nAddresse);
+    ~magEncoder();
+
+    float   getAngle();
+    bool    isPresent();
+private:
+
+	SimpleKalmanFilter *encKalmanFilter;
+#ifdef AMS_ENC
+	AMS_AS5048B *mag;
+#else
+    MLX90393_7Semi *mag;
+#endif
+    bool    m_bSensorPresent;
+};
+
+magEncoder::magEncoder(uint8_t nAddresse)
+{
+    float angle;
+    int i =0;
+
+    m_bSensorPresent = true;
+#ifdef AMS_ENC
+    mag = new AMS_AS5048B(nAddresse);
+	mag->begin();
+	DBPrintln("AMS AS5048B  diag register = " + String(mag->getDiagReg()));
+	if(mag->getDiagReg() == 255) {
+		m_bSensorPresent = false;
+	}
+#else
+    if (!mag.begin(nAddresse, Wire, 100000)) {
+        m_bSensorPresent = false;
+        return;
+    }
+float x, y, z;
+mag = new MLX90393_7Semi();
+// set gain, 0 for now
+mag.setGain(MLX90393_GAIN_0);
+// set resolution on x, y and z
+mag.setResolution(
+        MLX90393_RES_19BIT,
+        MLX90393_RES_19BIT,
+        MLX90393_RES_19BIT);
+#endif
+	encKalmanFilter = new SimpleKalmanFilter(1, 1, 0.1);
+
+    for(i=0; i<10; i++){
+#ifdef AMS_ENC
+		encKalmanFilter->updateEstimate(mag->angleR(U_DEG));
+#else
+        mag.readMag(x, y, z);
+        angle = atan2(x,y);
+		encKalmanFilter->updateEstimate(angle);
+#endif
+
+    }
+
+}
+
+float magEncoder::getAngle()
+{
+    float encoderValue;
+    float filteredAngle;
+#ifdef AMS_ENC
+    filteredAngle = encKalmanFilter->updateEstimate(mag->angleR(U_DEG));
+#else
+    float x,y,z;
+    mag.readMag(x, y, z);
+    angle = atan2(x,y);
+    filteredAngle = encKalmanFilter->updateEstimate(angle);
+#endif
+
+    return filteredAngle;
+}
+
+bool magEncoder::isPresent()
+{
+    return m_bSensorPresent;
+}
+#endif // __MAG_ENC__

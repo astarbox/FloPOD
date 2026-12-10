@@ -9,7 +9,7 @@
 #include <PID_v1.h>
 
 #include "config.h"
-#include "ams_as5048b.h"
+#include "encoder.h"
 
 #define MIN_PWM_DUTY 300
 #define FORWARD	0
@@ -32,13 +32,11 @@ public:
 	void	getShutterState(PodShutterState &nPsState);
 	void	OverCurrentStop();
 	bool	bIsEncoderCalibrated();
-	void	getEncoder1Position(float &fDegrees);
-	void	getEncoder2Position(float &fDegrees);
 
 	bool	isEncoder1Present();
 	bool	isEncoder2Present();
 private:
-	void	motorMoveTo(double fPosition);
+	void	motorMoveTo(float fPosition);
 	bool	checkBoundaries(float dTarget, float dCurentPos, float dMargin);
 
 	EncoderConfig m_EncoderConfig;
@@ -46,12 +44,13 @@ private:
 	MotorCalibrationSteps m_CalsState = CAL_NONE;
 	PodShutterState m_nPsState = PS_UNKNOWN;
 
-	AMS_AS5048B *m_AMS_AS5048B_1;
-	AMS_AS5048B *m_AMS_AS5048B_2;
-	bool	m_AS5048B_1_Present = false;
-	bool	m_AS5048B_2_Present = false;
+	magEncoder *m_Encoder1;
+	magEncoder *m_Encoder2;
+	bool	m_encoder1Present = false;
+	bool	m_encoder2Present = false;
 
-	double	m_dEncoderValue;
+	double	m_dEncoder1Value;
+	double	m_dEncoder2Value;
 	double	m_dTargetPosition;
 
 	// these will need to be set once I can test on the real hardware.
@@ -60,7 +59,9 @@ private:
 	double m_dKd = 1.00;	// Derivative gain — how strongly it reacts to the rate of error change
 
 	double	m_dPidOutput = 0;
-	PID 	*myPID = nullptr;
+	PID 	*myPID1 = nullptr;
+	PID 	*myPID2 = nullptr;
+
 };
 
 motorCtrl *PodMotorController = nullptr;
@@ -68,7 +69,7 @@ motorCtrl *PodMotorController = nullptr;
 motorCtrl::motorCtrl()
 {
 	float fInitialPos;
-
+	int i = 0;
 	// init dir pin and led pwm pin
 	ledcAttachChannel(MOT1_EN, PWM_FREQ, LEDC_TIMER_12_BIT, Motor1PwmChannel);
 	ledcAttachChannel(MOT2_EN, PWM_FREQ, LEDC_TIMER_12_BIT, Motor2PwmChannel);
@@ -78,30 +79,28 @@ motorCtrl::motorCtrl()
 	if(globalPodConfig) {
 		globalPodConfig->LoadEncoderConfig(m_EncoderConfig);
 	}
-	m_AMS_AS5048B_1 = new AMS_AS5048B(AS5048_1_ADDRESS);
-	m_AMS_AS5048B_1->begin();
-	DBPrintln("AMS AS5048B 1 diag register = " + String(m_AMS_AS5048B_1->getDiagReg()));
-	if(m_AMS_AS5048B_1->getDiagReg() == 255) {
-		m_AS5048B_1_Present = false;
-	}
-	else
-		m_AS5048B_1_Present = true;
+#ifdef AMS_ENC
+	m_Encoder1 = new magEncoder(AS5048_1_ADDRESS);
+#else
+	m_Encoder1 = new magEncoder(MLX1_ADDR);
+#endif
+	m_encoder1Present = m_Encoder1->isPresent();
 
-	m_AMS_AS5048B_2 = new AMS_AS5048B(AS5048_2_ADDRESS);
-	m_AMS_AS5048B_2->begin();
-	DBPrintln("AMS AS5048B 2 diag register = " + String(m_AMS_AS5048B_2->getDiagReg()));
-	if(m_AMS_AS5048B_2->getDiagReg() == 255) {
-		m_AS5048B_2_Present = false;
-	}
-	else
-		m_AS5048B_2_Present = true;
+#ifdef AMS_ENC
+	m_Encoder2 = new magEncoder(AS5048_2_ADDRESS);
+#else
+	m_Encoder2 = new magEncoder(MLX2_ADDR);
+#endif
+	m_encoder2Present = m_Encoder2->isPresent();
 
-	myPID = new PID(&m_dEncoderValue, &m_dPidOutput, &m_dTargetPosition, m_dKp, m_dKi, m_dKd, DIRECT);
-	myPID->SetMode(AUTOMATIC);    // Enable PID
-	myPID->SetOutputLimits(-4095, 4095); // Limit output to -4095 to 4095 as it's the PWM ratio for 12 bits
+	myPID1 = new PID(&m_dEncoder1Value, &m_dPidOutput, &m_dTargetPosition, m_dKp, m_dKi, m_dKd, DIRECT);
+	myPID1->SetMode(AUTOMATIC);    // Enable PID
+	myPID1->SetOutputLimits(-4095, 4095); // Limit output to -4095 to 4095 as it's the PWM ratio for 12 bits
 
 	// read encoder
-	getEncoder1Position(fInitialPos);
+	
+	fInitialPos = m_Encoder1->getAngle();
+
 	// compare with open/close position
 	if(checkBoundaries(m_EncoderConfig.closeAngle, fInitialPos, 0.1)) {
 		// we're closed, do nothing
@@ -113,6 +112,7 @@ motorCtrl::motorCtrl()
 		// we're in lala-land.. close
 		Close();
 	}
+
 }
 
 void motorCtrl::Calibrate()
@@ -120,7 +120,7 @@ void motorCtrl::Calibrate()
 
 	if(m_CalsState == CAL_NONE && m_nMotorState == M_STOPPED) {
 		// set speed to 10%
-		myPID->SetOutputLimits(-25, 25);
+		myPID1->SetOutputLimits(-25, 25);
 		m_nMotorState = M_CALIBRATING;
 		// close
 		m_CalsState = CAL_FIRST_CLOSE;
@@ -129,7 +129,7 @@ void motorCtrl::Calibrate()
 	else if (m_CalsState == CAL_FIRST_CLOSE && m_nMotorState == M_STOPPED) {
 		// we just hit the close position.
 		// store closed value of encoder
-		getEncoder1Position(m_EncoderConfig.closeAngle);
+		m_EncoderConfig.closeAngle = m_Encoder1->getAngle();
 		// open
 		m_CalsState = CAL_OPENING;
 		Open();
@@ -138,7 +138,7 @@ void motorCtrl::Calibrate()
 	else if (m_CalsState == CAL_OPENING && m_nMotorState == M_STOPPED) {
 		// we just hit the open position.
 		// store closed value of encoder
-		getEncoder1Position(m_EncoderConfig.openAngle);
+		m_EncoderConfig.openAngle = m_Encoder1->getAngle();
 		// open
 		m_CalsState = CAL_FINISH_CLOSE;
 		Open();
@@ -152,7 +152,7 @@ void motorCtrl::Calibrate()
 		if(globalPodConfig) {
 			globalPodConfig->saveEncoderConfig(m_EncoderConfig);
 		}
-		myPID->SetOutputLimits(-255, 255);
+		myPID1->SetOutputLimits(-255, 255);
 		// else we're still closinf.
 	}
 }
@@ -194,17 +194,18 @@ void motorCtrl::Run()
 
 	if(m_nMotorState == M_STOPPED)
 		return;
-
-	m_dEncoderValue = m_AMS_AS5048B_1->angleR(U_DEG);
-	myPID->Compute();
+	
+	m_dEncoder1Value = m_Encoder1->getAngle();
+	m_dEncoder2Value = m_Encoder2->getAngle();
+	myPID1->Compute();
 
 	DBPrintln("m_dTargetPosition=" + String(m_dTargetPosition) +
-						" m_dEncoderValue="   + String(m_dEncoderValue)   +
+						" m_dEncoder1Value="   + String(m_dEncoder1Value)   +
 						" m_dPidOutput="  + String(m_dPidOutput));
 
 	// are we at the target position ?
 	// Yes -> stop motor PWM
-	if (checkBoundaries(m_dTargetPosition, m_dEncoderValue, 0.1)) {
+	if (checkBoundaries(m_dTargetPosition, m_dEncoder1Value, 0.1)) {
 		Stop();
 		switch(m_nPsState) {
 			case PS_OPENING:
@@ -257,25 +258,14 @@ void motorCtrl::OverCurrentStop()
 		m_nMotorState = M_STOPPED;
 }
 
-
-void motorCtrl::getEncoder1Position(float &fDegrees)
-{
-	fDegrees = float(m_AMS_AS5048B_1->angleR(U_DEG, true));
-}
-
-void motorCtrl::getEncoder2Position(float &fDegrees)
-{
-	fDegrees = float(m_AMS_AS5048B_2->angleR(U_DEG, true));
-}
-
 bool motorCtrl::isEncoder1Present()
 {
-	return m_AS5048B_1_Present;
+	return m_encoder1Present;
 }
 
 bool motorCtrl::isEncoder2Present()
 {
-	return m_AS5048B_2_Present;
+	return m_encoder2Present;
 }
 
 bool motorCtrl::bIsEncoderCalibrated()
@@ -283,7 +273,7 @@ bool motorCtrl::bIsEncoderCalibrated()
 	return m_EncoderConfig.bIsCalibrated;
 }
 
-void motorCtrl::motorMoveTo(double dPosition)
+void motorCtrl::motorMoveTo(float dPosition)
 {
 	m_dTargetPosition = dPosition;
 }

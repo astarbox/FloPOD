@@ -24,6 +24,8 @@
 
 #define DEBUG   // enable debug to serial port defined as DebugPort
 
+#define AMS_ENC
+// #define MLX_ENC
 
 #ifdef DEBUG
 #pragma message "Debug messages enabled"
@@ -44,12 +46,13 @@
 #define PodEthernet ETH
 
 #define ETHERNET_CS     10
-#define ETHERNET_RESET  46
+#define ETHERNET_RESET  -1 // 46
+#define ETHERNET_INT	-1
 
 #define ETH_PHY_TYPE ETH_PHY_W5500
 #define ETH_PHY_ADDR 1
 #define ETH_PHY_CS   ETHERNET_CS
-#define ETH_PHY_IRQ  -1
+#define ETH_PHY_IRQ  ETHERNET_INT
 #define ETH_PHY_RST  ETHERNET_RESET
 
 // SPI pins
@@ -123,6 +126,9 @@ Bit resolution | Min Frequency [Hz] | Max Frequency [Hz]
 #define DEFAULT_PWM_OC	 3.5
 #define DEFAULT_USBC_OC	 3.5
 
+// MLX addresses
+#define MLX1_ADDR 0x0C
+#define MLX2_ADDR 0x0D
 
 const int MAX_DUTY_CYCLE = (int)(pow(2, PWM_TIMER) - 1);
 
