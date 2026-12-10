@@ -54,15 +54,19 @@ magEncoder::magEncoder(uint8_t nAddresse)
         m_bSensorPresent = false;
         return;
     }
-float x, y, z;
-mag = new MLX90393_7Semi();
-// set gain, 0 for now
-mag.setGain(MLX90393_GAIN_0);
-// set resolution on x, y and z
-mag.setResolution(
-        MLX90393_RES_19BIT,
-        MLX90393_RES_19BIT,
-        MLX90393_RES_19BIT);
+    float x, y, z;
+    mag = new MLX90393_7Semi();
+    // set gain, 0 for now
+    mag.setGain(MLX90393_GAIN_0);
+    // set resolution on x, y and z
+    mag.setResolution(  MLX90393_RES_19BIT,
+                        MLX90393_RES_19BIT,
+                        MLX90393_RES_19BIT);
+
+
+    mag.setFilter(MLX90393_FILTER_7);
+    mag.setOSR(MLX90393_OSR_3);
+
 #endif
 	encKalmanFilter = new SimpleKalmanFilter(1, 1, 0.1);
 
