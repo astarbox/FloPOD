@@ -24,8 +24,8 @@
 
 #define DEBUG   // enable debug to serial port defined as DebugPort
 
-#define AMS_ENC
-// #define MLX_ENC
+// #define AMS_ENC
+#define MLX_ENC
 
 #ifdef DEBUG
 #pragma message "Debug messages enabled"

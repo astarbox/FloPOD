@@ -50,22 +50,31 @@ magEncoder::magEncoder(uint8_t nAddresse)
 		m_bSensorPresent = false;
 	}
 #else
-    if (!mag.begin(nAddresse, Wire, 100000)) {
+    float x, y, z;
+    mag = new MLX90393_7Semi();
+
+    if (!mag->begin(nAddresse, Wire, 100000)) {
         m_bSensorPresent = false;
         return;
     }
-    float x, y, z;
-    mag = new MLX90393_7Semi();
     // set gain, 0 for now
-    mag.setGain(MLX90393_GAIN_0);
+    mag->setGain(MLX90393_GAIN_0);
     // set resolution on x, y and z
-    mag.setResolution(  MLX90393_RES_19BIT,
+    mag->setResolution(  MLX90393_RES_19BIT,
                         MLX90393_RES_19BIT,
                         MLX90393_RES_19BIT);
 
 
-    mag.setFilter(MLX90393_FILTER_7);
-    mag.setOSR(MLX90393_OSR_3);
+    mag->setFilter(MLX90393_FILTER_7);
+    mag->setOSR(MLX90393_OSR_3);
+    // disable Z axis
+    mag->enableSeriesZ(false);
+    // enable temperature compensation => need to read datasheet
+    // mag->setTemperatureCompensation(true);
+    // mag->setSensitivityFactorTC(1);
+
+    // set offset => need to read datasheet
+    // mag->setOffset(x,y,z);
 
 #endif
 	encKalmanFilter = new SimpleKalmanFilter(1, 1, 0.1);
@@ -74,7 +83,7 @@ magEncoder::magEncoder(uint8_t nAddresse)
 #ifdef AMS_ENC
 		encKalmanFilter->updateEstimate(mag->angleR(U_DEG));
 #else
-        mag.readMag(x, y, z);
+        mag->readMag(x, y, z);
         angle = atan2(y,x);
         encKalmanFilter->updateEstimate(angle);
 #endif
@@ -91,7 +100,8 @@ float magEncoder::getAngle()
     filteredAngle = encKalmanFilter->updateEstimate(mag->angleR(U_DEG));
 #else
     float x,y,z;
-    mag.readMag(x, y, z);
+    float angle;
+    mag->readMag(x, y, z);
     angle = atan2(y,x);
     filteredAngle = encKalmanFilter->updateEstimate(angle);
 #endif
