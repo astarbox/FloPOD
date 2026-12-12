@@ -75,8 +75,8 @@ magEncoder::magEncoder(uint8_t nAddresse)
 		encKalmanFilter->updateEstimate(mag->angleR(U_DEG));
 #else
         mag.readMag(x, y, z);
-        angle = atan2(x,y);
-		encKalmanFilter->updateEstimate(angle);
+        angle = atan2(y,x);
+        encKalmanFilter->updateEstimate(angle);
 #endif
 
     }
@@ -92,7 +92,7 @@ float magEncoder::getAngle()
 #else
     float x,y,z;
     mag.readMag(x, y, z);
-    angle = atan2(x,y);
+    angle = atan2(y,x);
     filteredAngle = encKalmanFilter->updateEstimate(angle);
 #endif
 
