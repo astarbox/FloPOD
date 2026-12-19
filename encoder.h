@@ -27,10 +27,12 @@ public:
     bool    isPresent();
 private:
 
-	SimpleKalmanFilter *encKalmanFilter;
+	// SimpleKalmanFilter *encKalmanFilter;
 #ifdef AMS_ENC
+#pragma message "Using AMS_AS5048B"
 	AMS_AS5048B *mag;
 #else
+#pragma message "Using MLX90393"
     MLX90393_7Semi *mag;
 #endif
     bool    m_bSensorPresent;
@@ -55,6 +57,7 @@ magEncoder::magEncoder(uint8_t nAddresse)
 
     if (!mag->begin(nAddresse, Wire, 100000)) {
         m_bSensorPresent = false;
+        mag = nullptr;
         return;
     }
     // set gain, 0 for now
@@ -77,6 +80,7 @@ magEncoder::magEncoder(uint8_t nAddresse)
     // mag->setOffset(x,y,z);
 
 #endif
+/*
 	encKalmanFilter = new SimpleKalmanFilter(1, 1, 0.1);
 
     for(i=0; i<10; i++){
@@ -89,6 +93,7 @@ magEncoder::magEncoder(uint8_t nAddresse)
 #endif
 
     }
+*/
 
 }
 
@@ -96,17 +101,22 @@ float magEncoder::getAngle()
 {
     float encoderValue;
     float filteredAngle;
-#ifdef AMS_ENC
-    filteredAngle = encKalmanFilter->updateEstimate(mag->angleR(U_DEG));
-#else
-    float x,y,z;
-    float angle;
-    mag->readMag(x, y, z);
-    angle = atan2(y,x);
-    filteredAngle = encKalmanFilter->updateEstimate(angle);
-#endif
+    float angle = 0.0f;
 
-    return filteredAngle;
+    if(m_bSensorPresent) {
+#ifdef AMS_ENC
+        angle = mag->angleR(U_DEG);
+        // filteredAngle = encKalmanFilter->updateEstimate(mag->angleR(U_DEG));
+#else
+        float x,y,z;
+        mag->readMag(x, y, z);
+        angle = atan2(y,x);
+        // filteredAngle = encKalmanFilter->updateEstimate(angle);
+#endif
+    }
+
+    // return filteredAngle;
+    return angle;
 }
 
 bool magEncoder::isPresent()

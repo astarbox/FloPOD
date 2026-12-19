@@ -201,7 +201,7 @@ bool powerPorts::setAlarmVoltage(INA260 &INA, float nVolts)
 
 void powerPorts::setPortState(int nPort, bool bOn)
 {
-	digitalWrite(nPort, bOn?1:0);
+	digitalWrite(nPort, bOn?HIGH:LOW);
 }
 
 void powerPorts::getPortState(int nPort, bool &bOn)

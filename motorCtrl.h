@@ -1,3 +1,4 @@
+#include "esp32-hal-gpio.h"
 //
 // Pulsar Imaging Pod
 // Motor and encoder control
@@ -12,8 +13,8 @@
 #include "encoder.h"
 
 #define MIN_PWM_DUTY 300
-#define FORWARD	0
-#define REVERSE	1
+#define FORWARD	1
+#define REVERSE	0
 
 enum MotorStates {M_STOPPED, M_RUNNING, M_CALIBRATING};
 enum PodShutterState {PS_UNKNOWN, PS_CLOSED, PS_OPEN, PS_CLOSING, PS_OPENING};
@@ -35,9 +36,19 @@ public:
 
 	bool	isEncoder1Present();
 	bool	isEncoder2Present();
+
+	float	getEncoder1Position();
+	float	getEncoder2Position();
+
+#ifdef DEBUG
+	void motorOpen(int newPWMDuty);
+	void motorClose(int newPWMDuty);
+#endif
 private:
 	void	motorMoveTo(float fPosition);
 	bool	checkBoundaries(float dTarget, float dCurentPos, float dMargin);
+	void	motorsOn();
+	void	motorsOff();
 
 	EncoderConfig m_EncoderConfig;
 	MotorStates m_nMotorState = M_STOPPED;
@@ -93,14 +104,18 @@ motorCtrl::motorCtrl()
 #endif
 	m_encoder2Present = m_Encoder2->isPresent();
 
+	DBPrintln("Encoder object created");
+	DBPrintln("m_Encoder1 is " + String(m_Encoder1->isPresent()?"Present":"Missing"));
+	DBPrintln("m_Encoder2 is " + String(m_Encoder2->isPresent()?"Present":"Missing"));
+
 	myPID1 = new PID(&m_dEncoder1Value, &m_dPidOutput, &m_dTargetPosition, m_dKp, m_dKi, m_dKd, DIRECT);
 	myPID1->SetMode(AUTOMATIC);    // Enable PID
 	myPID1->SetOutputLimits(-4095, 4095); // Limit output to -4095 to 4095 as it's the PWM ratio for 12 bits
 
 	// read encoder
-	
-	fInitialPos = m_Encoder1->getAngle();
-
+	if(m_encoder1Present)
+		fInitialPos = m_Encoder1->getAngle();
+/*
 	// compare with open/close position
 	if(checkBoundaries(m_EncoderConfig.closeAngle, fInitialPos, 0.1)) {
 		// we're closed, do nothing
@@ -112,7 +127,9 @@ motorCtrl::motorCtrl()
 		// we're in lala-land.. close
 		Close();
 	}
-
+*/
+	// enable motors power
+	digitalWrite(MOTORS_EN, HIGH);
 }
 
 void motorCtrl::Calibrate()
@@ -181,6 +198,7 @@ void motorCtrl::Stop()
 {
 	ledcWriteChannel(Motor1PwmChannel, 0); // make sure we're not moving.
 	ledcWriteChannel(Motor2PwmChannel, 0); // make sure we're not moving.
+	motorsOff();
 	m_nMotorState = M_STOPPED;
 }
 
@@ -194,7 +212,7 @@ void motorCtrl::Run()
 
 	if(m_nMotorState == M_STOPPED)
 		return;
-	
+
 	m_dEncoder1Value = m_Encoder1->getAngle();
 	m_dEncoder2Value = m_Encoder2->getAngle();
 	myPID1->Compute();
@@ -230,10 +248,12 @@ void motorCtrl::Run()
 		if(m_dPidOutput<0) {
 			// set directiobn to reverse
 			digitalWrite(MOT1_PH, REVERSE);
+			digitalWrite(MOT2_PH, REVERSE);
 		}
 		else {
 			// set directiobn to forward
 			digitalWrite(MOT1_PH, FORWARD);
+			digitalWrite(MOT2_PH, FORWARD);
 		}
 		ledcWriteChannel(Motor1PwmChannel, newPWMDuty);
 		ledcWriteChannel(Motor2PwmChannel, newPWMDuty);
@@ -268,6 +288,25 @@ bool motorCtrl::isEncoder2Present()
 	return m_encoder2Present;
 }
 
+float motorCtrl::getEncoder1Position()
+{
+	float fAngle=0;
+	if(m_encoder1Present)
+		fAngle = m_Encoder1->getAngle();
+
+	return fAngle;
+}
+
+float motorCtrl::getEncoder2Position()
+{
+	float fAngle=0;
+	if(m_encoder2Present)
+		fAngle = m_Encoder2->getAngle();
+
+	return fAngle;
+}
+
+
 bool motorCtrl::bIsEncoderCalibrated()
 {
 	return m_EncoderConfig.bIsCalibrated;
@@ -276,6 +315,7 @@ bool motorCtrl::bIsEncoderCalibrated()
 void motorCtrl::motorMoveTo(float dPosition)
 {
 	m_dTargetPosition = dPosition;
+	motorsOn();
 }
 
 bool motorCtrl::checkBoundaries(float fTarget, float fCurentPos, float fMargin)
@@ -294,5 +334,45 @@ bool motorCtrl::checkBoundaries(float fTarget, float fCurentPos, float fMargin)
 
 	return false;
 }
+
+void motorCtrl::motorsOn()
+{
+    digitalWrite(MOT1_SLEEP, HIGH);
+    digitalWrite(MOT2_SLEEP, HIGH);
+}
+
+void motorCtrl::motorsOff()
+{
+    digitalWrite(MOT1_SLEEP, LOW);
+    digitalWrite(MOT2_SLEEP, LOW);
+}
+
+
+#ifdef DEBUG
+void motorCtrl::motorOpen(int newPWMDuty)
+{
+	// set directiobn to forward
+	motorsOn();
+	digitalWrite(MOT1_PH, FORWARD);
+	digitalWrite(MOT2_PH, FORWARD);
+	digitalWrite(MOT1_EN, HIGH);
+	digitalWrite(MOT2_EN, HIGH);
+	//ledcWriteChannel(Motor1PwmChannel, newPWMDuty);
+	//ledcWriteChannel(Motor2PwmChannel, newPWMDuty);
+}
+
+void motorCtrl::motorClose(int newPWMDuty)
+{
+	// set directiobn to reverse
+	motorsOn();
+	digitalWrite(MOT1_PH, REVERSE);
+	digitalWrite(MOT2_PH, REVERSE);
+	digitalWrite(MOT1_EN, HIGH);
+	digitalWrite(MOT2_EN, HIGH);
+
+	//ledcWriteChannel(Motor1PwmChannel, newPWMDuty);
+	//ledcWriteChannel(Motor2PwmChannel, newPWMDuty);
+}
+#endif
 
 #endif

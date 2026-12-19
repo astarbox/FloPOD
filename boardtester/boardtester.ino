@@ -18,13 +18,16 @@ int32_t	rainSensorValue = 0;
 
 volatile bool bPortOn = false;
 int nbLoop = 0;
-
+int motorDir = FORWARD;
 
 #ifdef USE_ETHERNET
 volatile bool ethernetPresent = false;
 volatile bool bDhcpOk = false;
-bool initEthernet();
+bool initEthernetChip();
+bool configureEthernet();
 #endif // #ifdef USE_ETHERNET
+
+volatile bool bRestartServers = false;
 
 
 void setup()
@@ -39,11 +42,12 @@ void setup()
 
 	Network.begin();
 #ifdef USE_ETHERNET
-    initEthernet();
+    initEthernetChip();
 #endif
 
     // init power ports
     podPowerController = new powerPorts();
+    podPowerController->setPortState(MOTORS_EN,true);
 
     // set all ports on
     podPowerController->setPortState(USB_C, true);
@@ -56,6 +60,13 @@ void setup()
 
 	// create object to access IO Expanders
 	IoExpanders = new ioExpander();
+
+    // take controller out of sleep mode
+    digitalWrite(MOT1_SLEEP, HIGH);
+    digitalWrite(MOT2_SLEEP, HIGH);
+
+    // enable motor power
+    digitalWrite(MOTORS_EN, HIGH);
 
 }
 
@@ -139,10 +150,11 @@ void loop()
     if(PodMotorController == nullptr) {
         PodMotorController = new motorCtrl();
     }
+
     if(podPowerController -> bMainInaPresent) {
-        v = podPowerController->readVolts(INA260_MAIN);
-        a = podPowerController->readAmps(INA260_MAIN);
-        p = podPowerController->readPower(INA260_MAIN);
+        v = podPowerController->readVolts(INA_MAIN);
+        a = podPowerController->readAmps(INA_MAIN);
+        p = podPowerController->readPower(INA_MAIN);
         DBPrintln("Main :");
         DBPrintln("\tVolts : " + String(v));
         DBPrintln("\tAmps  : " + String(a));
@@ -153,9 +165,9 @@ void loop()
     DBPrintln("");
 
     if(podPowerController -> bDC1InaPresent) {
-        v = podPowerController->readVolts(INA260_DC_1);
-        a = podPowerController->readAmps(INA260_DC_1);
-        p = podPowerController->readPower(INA260_DC_1);
+        v = podPowerController->readVolts(INA_DC_1);
+        a = podPowerController->readAmps(INA_DC_1);
+        p = podPowerController->readPower(INA_DC_1);
         DBPrintln("DC1 :");
         DBPrintln("\tVolts : " + String(v));
         DBPrintln("\tAmps  : " + String(a));
@@ -166,9 +178,9 @@ void loop()
     DBPrintln("");
 
     if(podPowerController -> bDC2InaPresent) {
-        v = podPowerController->readVolts(INA260_DC_2);
-        a = podPowerController->readAmps(INA260_DC_2);
-        p = podPowerController->readPower(INA260_DC_2);
+        v = podPowerController->readVolts(INA_DC_2);
+        a = podPowerController->readAmps(INA_DC_2);
+        p = podPowerController->readPower(INA_DC_2);
         DBPrintln("DC2 :");
         DBPrintln("\tVolts : " + String(v));
         DBPrintln("\tAmps  : " + String(a));
@@ -179,9 +191,9 @@ void loop()
     DBPrintln("");
 
     if(podPowerController -> bPWM1InaPresent) {
-        v = podPowerController->readVolts(INA260_PWM1);
-        a = podPowerController->readAmps(INA260_PWM1);
-        p = podPowerController->readPower(INA260_PWM1);
+        v = podPowerController->readVolts(INA_PWM1);
+        a = podPowerController->readAmps(INA_PWM1);
+        p = podPowerController->readPower(INA_PWM1);
         DBPrintln("PWM1 :");
         DBPrintln("\tVolts : " + String(v));
         DBPrintln("\tAmps  : " + String(a));
@@ -192,9 +204,9 @@ void loop()
     DBPrintln("");
 
     if(podPowerController -> bPWM2InaPresent) {
-        v = podPowerController->readVolts(INA260_PWM2);
-        a = podPowerController->readAmps(INA260_PWM2);
-        p = podPowerController->readPower(INA260_PWM2);
+        v = podPowerController->readVolts(INA_PWM2);
+        a = podPowerController->readAmps(INA_PWM2);
+        p = podPowerController->readPower(INA_PWM2);
         DBPrintln("PWM2 :");
         DBPrintln("\tVolts : " + String(v));
         DBPrintln("\tAmps  : " + String(a));
@@ -205,9 +217,9 @@ void loop()
     DBPrintln("");
 
     if(podPowerController -> bUSBCInaPresent) {
-        v = podPowerController->readVolts(INA260_USB_C);
-        a = podPowerController->readAmps(INA260_USB_C);
-        p = podPowerController->readPower(INA260_USB_C);
+        v = podPowerController->readVolts(INA_USB_C);
+        a = podPowerController->readAmps(INA_USB_C);
+        p = podPowerController->readPower(INA_USB_C);
         DBPrintln("USB-C :");
         DBPrintln("\tVolts : " + String(v));
         DBPrintln("\tAmps  : " + String(a));
@@ -218,9 +230,9 @@ void loop()
     DBPrintln("");
 
     if(podPowerController -> bBATInaPresent) {
-        v = podPowerController->readVolts(INA260_BAT);
-        a = podPowerController->readAmps(INA260_BAT);
-        p = podPowerController->readPower(INA260_BAT);
+        v = podPowerController->readVolts(INA_BAT);
+        a = podPowerController->readAmps(INA_BAT);
+        p = podPowerController->readPower(INA_BAT);
         DBPrintln("Battery :");
         DBPrintln("\tVolts : " + String(v));
         DBPrintln("\tAmps  : " + String(a));
@@ -231,9 +243,9 @@ void loop()
     DBPrintln("");
 
     if(podPowerController -> bVMOTInaPresent) {
-        v = podPowerController->readVolts(INA260_VMOT);
-        a = podPowerController->readAmps(INA260_VMOT);
-        p = podPowerController->readPower(INA260_VMOT);
+        v = podPowerController->readVolts(INA_VMOT);
+        a = podPowerController->readAmps(INA_VMOT);
+        p = podPowerController->readPower(INA_VMOT);
         DBPrintln("Motor 1 :");
         DBPrintln("\tVolts : " + String(v));
         DBPrintln("\tAmps  : " + String(a));
@@ -244,9 +256,9 @@ void loop()
     DBPrintln("");
 
     if(podPowerController -> bVMOT2InaPresent) {
-        v = podPowerController->readVolts(INA260_VMOT2);
-        a = podPowerController->readAmps(INA260_VMOT2);
-        p = podPowerController->readPower(INA260_VMOT2);
+        v = podPowerController->readVolts(INA_VMOT2);
+        a = podPowerController->readAmps(INA_VMOT2);
+        p = podPowerController->readPower(INA_VMOT2);
         DBPrintln("Motor 2 :");
         DBPrintln("\tVolts : " + String(v));
         DBPrintln("\tAmps  : " + String(a));
@@ -286,23 +298,23 @@ void loop()
     }
 
     if(PodMotorController->isEncoder1Present()){
-        PodMotorController->getEncoder1Position(fDeg);
-        DBPrintln("AMS encoder 1 angle : " + String(fDeg));
+        fDeg = PodMotorController->getEncoder1Position();
+        DBPrintln("Encoder 1 angle : " + String(fDeg));
         DBPrintln("");
     }
     else {
-        DBPrintln("AMS encoder 1 not present");
+        DBPrintln("Encoder 1 not present");
         DBPrintln("");
 
     }
 
     if(PodMotorController->isEncoder2Present()){
-        PodMotorController->getEncoder2Position(fDeg);
-        DBPrintln("AMS encoder 2 angle : " + String(fDeg));
+        fDeg = PodMotorController->getEncoder2Position();
+        DBPrintln("Encoder 2 angle : " + String(fDeg));
         DBPrintln("");
     }
     else {
-        DBPrintln("AMS encoder 2 not present");
+        DBPrintln("Encoder 2 not present");
         DBPrintln("");
 
     }
@@ -346,7 +358,21 @@ void loop()
     }
     else
         nbLoop++;
-    
+
+    // move motors
+    if(motorDir == FORWARD) {
+        DBPrintln("Closing");
+        motorDir = REVERSE;
+    }
+    else {
+        DBPrintln("Opening");
+        motorDir = FORWARD;
+    }
+    digitalWrite(MOT1_PH, motorDir);
+    digitalWrite(MOT2_PH, motorDir);
+    digitalWrite(MOT1_EN, HIGH);
+    digitalWrite(MOT2_EN, HIGH);
+
     vTaskDelay(xDelay);
     taskYIELD();
 }
@@ -362,11 +388,13 @@ void onEvent(arduino_event_id_t event, arduino_event_info_t info)
       DBPrintln("esp32-eth0");
       break;
     case ARDUINO_EVENT_ETH_CONNECTED:
-      DBPrintln("ETH Connected");
+        DBPrintln("Link up, ETH Connected");
+        configureEthernet();
       break;
     case ARDUINO_EVENT_ETH_GOT_IP:
       DBPrintln("ETH Got IP: '" + String(esp_netif_get_desc(info.got_ip.esp_netif)) +"'");
       DBPrintln(ETH);
+        bRestartServers = true;
       break;
     case ARDUINO_EVENT_ETH_LOST_IP:
       DBPrintln("ETH Lost IP");
@@ -382,31 +410,26 @@ void onEvent(arduino_event_id_t event, arduino_event_info_t info)
   }
 }
 
-bool initEthernet()
+bool initEthernetChip()
 {
-	char macBuffer[20];
-	bool bDhcpOk = false;
-	int nTimeout = 0;
-
 	DBPrintln("========== Init Ethernet ==========");
+    ethernetPresent = true;
 	Network.onEvent(onEvent); // this is just for debugging
 	// resetChip(ETHERNET_RESET);
 	SPI.begin(ETH_SPI_SCK, ETH_SPI_MISO, ETH_SPI_MOSI);
 	// network configuration
 	if(!ETH.begin(ETH_PHY_TYPE, ETH_PHY_ADDR, ETH_PHY_CS, ETH_PHY_IRQ, ETH_PHY_RST, SPI)) {
 		DBPrintln("No Ethernet hardware detected");
-		return false;
+        ethernetPresent = false;
 	}
-    ethernetPresent = true;
-	// set an ip so we can get the link status
-	PodEthernet.config("192.168.0.100", "192.168.0.1", "255.255.255.0");
-	while(!PodEthernet.linkUp() ) {
-		vTaskDelay(250 / portTICK_PERIOD_MS);
-		nTimeout++;
-		if(nTimeout == 10) {
-			return false;
-		}
-	}
+    return ethernetPresent;
+}
+
+bool configureEthernet()
+{
+	char macBuffer[20];
+	bool bDhcpOk = false;
+	int nTimeout = 0;
 
 	PodEthernet.macAddress(MAC_Address);
 	PodEthernet.setHostname("FLO-Pod");

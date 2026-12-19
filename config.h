@@ -75,6 +75,8 @@ String podHostname;
 #define MOTOR_V_EN		7
 #define USB_C           16
 #define BAT_EN          17
+#define MOTORS_EN		18
+#define FORCE_MAINT		21
 #define DC1             35
 #define DC2             36
 #define PWM1            37
@@ -258,25 +260,28 @@ PodConfig::PodConfig()
 	ledcSetClockSource(LEDC_AUTO_CLK);
 
 	// configure input pins
-	pinMode(OC_ALARM,           INPUT_PULLUP);
-	pinMode(MAIN_OC_ALARM,      INPUT_PULLUP);
-	pinMode(MOT1_FAULT,          INPUT_PULLUP);
-	pinMode(MOT2_FAULT,          INPUT_PULLUP);
+	pinMode(OC_ALARM,		INPUT_PULLUP);
+	pinMode(MAIN_OC_ALARM,	INPUT_PULLUP);
+	pinMode(MOT1_FAULT,		INPUT_PULLUP);
+	pinMode(MOT2_FAULT,		INPUT_PULLUP);
 
 	// output
-	pinMode(USB_C,      OUTPUT);
-	pinMode(BAT_EN,     OUTPUT);
-	pinMode(DC1,        OUTPUT);
-	pinMode(DC2,        OUTPUT);
-	pinMode(PWM1,       OUTPUT);
-	pinMode(PWM2,       OUTPUT);
-	pinMode(MOT1_EN,     OUTPUT); // MOT1-1 , Motor PWM
-	pinMode(MOT1_PH,     OUTPUT); // MOT1-2 , Direction
-	pinMode(MOT1_SLEEP,  OUTPUT); // MOT1-3
-	pinMode(MOT2_EN,     OUTPUT); // MOT2-1 , Motor PWM
-	pinMode(MOT2_PH,     OUTPUT); // MOT2-2 , Direction
-	pinMode(MOT2_SLEEP,  OUTPUT); // MOT2-3
-
+  	pinMode(FORCE_MAINT,	OUTPUT);
+  	pinMode(MOTORS_EN,		OUTPUT);
+	pinMode(USB_C,      	OUTPUT);
+	pinMode(BAT_EN,     	OUTPUT);
+	pinMode(DC1,        	OUTPUT);
+	pinMode(DC2,        	OUTPUT);
+	pinMode(PWM1,       	OUTPUT);
+	pinMode(PWM2,       	OUTPUT);
+	pinMode(MOT1_EN,		OUTPUT); // MOT1-1 , Motor PWM
+	pinMode(MOT1_PH,		OUTPUT); // MOT1-2 , Direction
+	pinMode(MOT1_SLEEP,		OUTPUT); // MOT1-3
+	pinMode(MOT2_EN,		OUTPUT); // MOT2-1 , Motor PWM
+	pinMode(MOT2_PH,		OUTPUT); // MOT2-2 , Direction
+	pinMode(MOT2_SLEEP,		OUTPUT); // MOT2-3
+	// not in maintenance mode
+	digitalWrite(FORCE_MAINT, HIGH);
 }
 
 void PodConfig::LoadIpConfig(IPConfig &ipClientConfig)
