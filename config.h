@@ -20,8 +20,6 @@
 
 #define PodWiFi WiFi
 
-#define USE_ETHERNET
-
 #define DEBUG   // enable debug to serial port defined as DebugPort
 
 // #define AMS_ENC

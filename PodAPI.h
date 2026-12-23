@@ -24,6 +24,7 @@ class PodAPIServer
 public :
 	PodAPIServer(int port=POD_API_PORT);
 	void startServer();
+	void stopServer();
 	void checkForRequest();
 	char m_AuthBuffer[AUTH_BUFFER_SIZE];
 
@@ -897,6 +898,18 @@ void PodAPIServer::startServer()
 	DBPrintln("m_ApiRestServer started");
 }
 
+void PodAPIServer::stopServer()
+{
+	if(mRestServer) {
+		mRestServer->stop();
+		delete mRestServer;
+		mRestServer = nullptr;
+	}
+	if(m_ApiRestServer) {
+		delete m_ApiRestServer;
+		m_ApiRestServer = nullptr;
+	}
+}
 
 void PodAPIServer::checkForRequest()
 {

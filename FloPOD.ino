@@ -22,7 +22,7 @@
 
 // OTA update web server
 WebServer OTA_httpServer(OTA_PORT);
-HTTPUpdateServer OTA_httpUpdater;
+HTTPUpdateServer *OTA_httpUpdater;
 
 String sLocalIPAdress = "";
 WIFIConfig	wifiApConfig;
@@ -50,7 +50,9 @@ void PowerTask(void *);
 void EnvTask(void *);
 
 // network config functions
-bool initEthernet();
+bool initEthernetChip();
+void configureEthernet();
+bool initEthernet(bool bUseDHCP, IPAddress ip, IPAddress dns, IPAddress gateway, IPAddress subnetMask);
 void configureWiFi(bool bDualMode);
 
 // Environment global variables
@@ -62,16 +64,17 @@ float rainSensorValuePf;
 void chackAllDc();
 void turnAllDcOff();
 
+volatile bool bRestartServers = false;
+void startServers();
 
 uint32_t last_ota_time = 0;
 
 void setup()
 {
-	bool bEthernetOk = false;
 #ifdef DEBUG
 	DebugPort.begin(115200);
 #endif
-	// needed for I2C
+	// Start I2C
 	Wire.begin();
 
 	// configure all pins
@@ -82,19 +85,13 @@ void setup()
 	DBPrintln("========== SETUP ==========");
 	// start the network stack so all server sees all interfaces.
 	Network.begin();
-#ifdef USE_ETHERNET
 	// configure the Ethernet cxonnection if the W5500 is present
-	bEthernetOk = initEthernet();
+	initEthernetChip();
 	DBPrintln("========== Ethernet done ==========");
-#endif
-
 
 	// Start local hostspot and connect to local wifi if configured and available
 	// Ionfigure wifi as client and hotspot
 	configureWiFi(true);
-
-	// start I2C
-	Wire.begin();
 
 	// create object to access IO Expanders
 	IoExpanders = new ioExpander();
@@ -104,6 +101,50 @@ void setup()
 
 	// create Pod controller
 	podController = new PodController();
+
+	// start servers (API, Alpaca, OTA update)
+	startServers();
+
+	// create tasks fo core 0
+	xTaskCreatePinnedToCore(MotorTask, "MotorTask", 10000, NULL, 8, NULL,  0); // priority 8 (medium) on Core 0
+	xTaskCreatePinnedToCore(PowerTask, "PowerTask", 10000, NULL, 16, NULL,  0); // priority 16 (High) on Core 0
+	xTaskCreatePinnedToCore(EnvTask, "EnvTask", 10000, NULL, 12, NULL,  0); // priority 12 (between medium and high) on Core 0
+
+}
+
+// core 1 main loop, wait for firmware upgrade
+void loop()
+{
+	const TickType_t xDelay = 1 / portTICK_PERIOD_MS;
+	if(bRestartServers) {
+		startServers();
+	}
+
+	OTA_httpServer.handleClient();
+	vTaskDelay(xDelay);
+	taskYIELD();
+}
+
+void startServers()
+{
+	if(bRestartServers){
+		if(pod_ApiServer) {
+			pod_ApiServer->stopServer();
+			delete pod_ApiServer;
+			pod_ApiServer = nullptr;
+		}
+
+		if(podConfiguration.alpacaEnabled)
+			stopAlpaca(xHandleAlpacaDiscovery, xHandleAlpacaDApi);
+
+		if(OTA_httpUpdater) {
+			OTA_httpServer.stop();
+			delete OTA_httpUpdater;
+			OTA_httpUpdater = nullptr;
+		}
+		MDNS.end();
+		bRestartServers = false;
+	}
 
 	// create API server
 	pod_ApiServer = new PodAPIServer();
@@ -119,27 +160,13 @@ void setup()
 
 
 	DBPrintln("OTA Update server started on port " + String(OTA_PORT));
-	OTA_httpUpdater.setup(&OTA_httpServer);
+	OTA_httpUpdater = new HTTPUpdateServer();
+	OTA_httpUpdater->setup(&OTA_httpServer);
 	OTA_httpServer.begin();
 	MDNS.addService("OTA_update", "tcp", OTA_PORT);
 	MDNS.addServiceTxt("OTA_update", "tcp", "url", "http://" + podHostname + ".local:" + String(OTA_PORT) + "/update");
 
-	// create tasks fo core 0
-	xTaskCreatePinnedToCore(MotorTask, "MotorTask", 10000, NULL, 8, NULL,  0); // priority 8 (medium) on Core 0
-	xTaskCreatePinnedToCore(PowerTask, "PowerTask", 10000, NULL, 16, NULL,  0); // priority 16 (High) on Core 0
-	xTaskCreatePinnedToCore(EnvTask, "EnvTask", 10000, NULL, 12, NULL,  0); // priority 12 (between medium and high) on Core 0
-
 }
-
-// core 1 main loop, wait for firmware upgrade
-void loop()
-{
-	const TickType_t xDelay = 1 / portTICK_PERIOD_MS;
-	OTA_httpServer.handleClient();
-	vTaskDelay(xDelay);
-	taskYIELD();
-}
-
 
 
 // core 0  task(s)
@@ -359,7 +386,6 @@ void configureWiFi(bool bDualMode)
 	DBPrintln("WiFi IP = " + IpAddress2String(WiFi.softAPIP()));
 }
 
-#ifdef USE_ETHERNET
 void onEvent(arduino_event_id_t event, arduino_event_info_t info)
 {
   switch (event) {
@@ -370,10 +396,12 @@ void onEvent(arduino_event_id_t event, arduino_event_info_t info)
       break;
     case ARDUINO_EVENT_ETH_CONNECTED:
       DBPrintln("ETH Connected");
+	  configureEthernet();
       break;
     case ARDUINO_EVENT_ETH_GOT_IP:
       DBPrintln("ETH Got IP: '" + String(esp_netif_get_desc(info.got_ip.esp_netif)) +"'");
       DBPrintln(ETH);
+	  bRestartServers = true;
       break;
     case ARDUINO_EVENT_ETH_LOST_IP:
       DBPrintln("ETH Lost IP");
@@ -389,46 +417,60 @@ void onEvent(arduino_event_id_t event, arduino_event_info_t info)
   }
 }
 
-bool initEthernet()
+bool initEthernetChip()
+{
+	DBPrintln("========== Init Ethernet ==========");
+	Network.onEvent(onEvent);
+	SPI.begin(ETH_SPI_SCK, ETH_SPI_MISO, ETH_SPI_MOSI);
+	// W5500 configuration
+	if(!ETH.begin(ETH_PHY_TYPE, ETH_PHY_ADDR, ETH_PHY_CS, ETH_PHY_IRQ, ETH_PHY_RST, SPI)) {
+		DBPrintln("NO HARDWARE !!!");
+		return false;
+	}
+	return true;
+}
+
+void configureEthernet()
+{
+	DBPrintln("========== Configuring Ethernet ==========");
+	globalPodConfig->LoadIpConfig(ethernetClientIpConfig);
+	initEthernet(ethernetClientIpConfig.bUseDHCP,
+				ethernetClientIpConfig.ip,
+				ethernetClientIpConfig.dns,
+				ethernetClientIpConfig.gateway,
+				ethernetClientIpConfig.netmask);
+}
+
+
+bool initEthernet(bool bUseDHCP, IPAddress ip, IPAddress dns, IPAddress gateway, IPAddress subnetMask)
 {
 	char macBuffer[20];
 	bool bDhcpOk = false;
 	int nTimeout = 0;
 
-	DBPrintln("========== Init Ethernet ==========");
-	Network.onEvent(onEvent);
-	SPI.begin(ETH_SPI_SCK, ETH_SPI_MISO, ETH_SPI_MOSI);
-	// network configuration
-	if(!ETH.begin(ETH_PHY_TYPE, ETH_PHY_ADDR, ETH_PHY_CS, ETH_PHY_IRQ, ETH_PHY_RST, SPI)) {
-		DBPrintln("No Ethernet hardware detected");
-		return false;
-	}
-
-	// set an ip so we can get the link status
-	PodEthernet.config("192.168.0.10", "192.168.0.1", "255.255.255.0");
-	while(!PodEthernet.linkUp() ) {
-		vTaskDelay(250 / portTICK_PERIOD_MS);
-		nTimeout++;
-		if(nTimeout == 10) {
-			return false;
-		}
-	}
-
 	PodEthernet.macAddress(MAC_Address);
 	PodEthernet.setHostname(podHostname.c_str());
 
 	DBPrintln("========== Setting IP config ==========");
-	bDhcpOk = PodEthernet.config(IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0)); // all value set to the default 0 means use dhcp.
-	if(bDhcpOk) {
-		nTimeout = 0;
-		while(PodEthernet.localIP() == IPAddress(0,0,0,0) ) {
-			vTaskDelay(250 / portTICK_PERIOD_MS);
-			nTimeout++;
-			if(nTimeout == 30) {
-				break;
+	// try DHCP if set
+	if(bUseDHCP) {
+		bDhcpOk = PodEthernet.config(IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0)); // all value set to the default 0 means use dhcp.
+		if(bDhcpOk) {
+			nTimeout = 0;
+			while(PodEthernet.localIP() == IPAddress(0,0,0,0) ) {
+				vTaskDelay(250 / portTICK_PERIOD_MS);
+				nTimeout++;
+				if(nTimeout == 120) { // 30 seconds timeout, 250ms per loop, 120 loops = 30 seconds
+					break;
+				}
 			}
 		}
 	}
+	else {
+		PodEthernet.config(ip, gateway, subnetMask);
+		PodEthernet.dnsIP(0,dns);
+	}
+
 
 	if(PodEthernet.localIP() == IPAddress(0,0,0,0)) {
 			PodEthernet.config("192.168.0.10", "192.168.0.1", "255.255.255.0");
@@ -437,7 +479,7 @@ bool initEthernet()
 	}
 	// if we have Ethernet, make it the default interface.
 	Network.setDefaultInterface(PodEthernet);
-
+#ifdef DEBUG
 	DBPrintln("========== Checking hardware status ==========");
 	DBPrintln("W5500 Ok.");
 	DBPrintln("W5500 IP = " + IpAddress2String(PodEthernet.localIP()));
@@ -449,6 +491,6 @@ bool initEthernet()
 		MAC_Address[4],
 		MAC_Address[5]);
 	DBPrintln("Dome MAC : " + String(macBuffer));
+#endif
 	return true;
 }
-#endif

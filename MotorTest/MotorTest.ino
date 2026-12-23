@@ -24,6 +24,8 @@ int motorDir = REVERSE;
 
 void setup() {
 
+  DebugPort.begin(115200);
+
   // set pin directions
   pinMode(MOT1_FAULT, INPUT_PULLUP);
   pinMode(MOT2_FAULT, INPUT_PULLUP);
@@ -53,28 +55,27 @@ void setup() {
   // enable motor power
   digitalWrite(MOTORS_EN, HIGH);
 
-  DebugPort.begin(115200);
 }
 
 void loop() {
   static TickType_t xDelay = 5000/portTICK_PERIOD_MS; // 5s
 
-    // change motor direction
-    if(motorDir == FORWARD) {
-        DBPrintln("Closing");
-        motorDir = REVERSE;
-    }
-    else {
-        DBPrintln("Opening");
-        motorDir = FORWARD;
-    }
-    digitalWrite(MOT1_PH, motorDir);
-    digitalWrite(MOT2_PH, motorDir);
-    digitalWrite(MOT1_EN, HIGH);
-    digitalWrite(MOT2_EN, HIGH);
+  // change motor direction
+  if(motorDir == FORWARD) {
+    DBPrintln("Closing");
+    motorDir = REVERSE;
+  }
+  else {
+    DBPrintln("Opening");
+    motorDir = FORWARD;
+  }
+  digitalWrite(MOT1_PH, motorDir);
+  digitalWrite(MOT2_PH, motorDir);
+  digitalWrite(MOT1_EN, HIGH);
+  digitalWrite(MOT2_EN, HIGH);
 
-    DBPrintln("MOPT1 nFault : " + String(digitalRead(MOT1_FAULT)?"OK":"Fault !!!"));
-    DBPrintln("MOPT2 nFault : " + String(digitalRead(MOT2_FAULT)?"OK":"Fault !!!"));
-    vTaskDelay(xDelay); // 5s pause to give time to the actuator to move.
-    taskYIELD();
+  DBPrintln("MOPT1 nFault : " + String(digitalRead(MOT1_FAULT)?"OK":"Fault !!!"));
+  DBPrintln("MOPT2 nFault : " + String(digitalRead(MOT2_FAULT)?"OK":"Fault !!!"));
+  vTaskDelay(xDelay); // 5s pause to give time to the actuator to move.
+  taskYIELD();
 }
